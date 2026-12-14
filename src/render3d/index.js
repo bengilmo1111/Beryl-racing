@@ -16,6 +16,7 @@ import {
 import { buildRemutakaCentreLine } from './remutakaCentreLine.js';
 import { buildStartLine, buildStartGantry, buildOtakiFinish } from './markers.js';
 import { buildBeryl, updateBeryl, resetBerylGeometry } from './beryl.js';
+import { addReflections, loadCoachwork } from './berylCoachwork.js';
 import { applyBerylPhotoPass } from './berylPhotoPass.js';
 import { buildTrafficFleet, updateTrafficFleet } from './traffic.js';
 import { buildTrees } from './trees.js';
@@ -34,6 +35,15 @@ import { ChaseCamera } from './chaseCamera.js';
 import { isCompact } from '../ui/format.js';
 
 const geographyRoads = theme => theme === 'eastbourne' || theme === 'otaki';
+
+let coachwork;
+export async function preloadBeryl() {
+  try {
+    coachwork = await loadCoachwork(import.meta.env.BASE_URL + 'assets/beryl-body.glb');
+  } catch (error) {
+    console.warn('Using procedural Beryl', error);
+  }
+}
 
 class RaceWorld {
   constructor(scene) {
@@ -131,7 +141,7 @@ class RaceWorld {
       this.scene3d.add(this.otakiParallax);
     }
     if (scene.def.theme === 'manfield') {
-      this.scene3d.add(buildManfeild(scene.track, scene.def, this.terrain));
+      this.scene3d.add(buildManfeild(scene.track, scene.def, this.terrain, scene.barriers));
     }
     if (scene.def.theme === 'remutaka') {
       // Remutaka is not a generic mountain backdrop. The road sits between a
@@ -151,14 +161,15 @@ class RaceWorld {
 
     const rearDetails = new TextureLoader().load('./assets/beryl-rear-details.png');
     rearDetails.colorSpace = SRGBColorSpace;
-    this.beryl = applyBerylPhotoPass(buildBeryl({ photoBody: true }), rearDetails);
+    this.beryl = applyBerylPhotoPass(buildBeryl({ photoBody: true, coachwork }), rearDetails);
+    this.reflections = addReflections(this.beryl);
     this.scene3d.add(this.beryl.root);
 
     // The other cars on the road, where the course has any. They share Beryl's
     // geometry and differ only in paint — see MINOR_COLOURS in palette.js.
     this.trafficFleet = scene.traffic ? buildTrafficFleet(scene.traffic) : null;
     if (this.trafficFleet) this.scene3d.add(this.trafficFleet.group);
-    this.rivalFleet = scene.rivals ? buildTrafficFleet(scene.rivals) : null;
+    this.rivalFleet = scene.rivals ? buildTrafficFleet(scene.rivals, [0xc43e2f, 0xf8bd32, 0x205141, 0xf6ebd0]) : null;
     if (this.rivalFleet) this.scene3d.add(this.rivalFleet.group);
 
     this.chase = new ChaseCamera(isCompact(scene), scene.track);
@@ -228,6 +239,7 @@ class RaceWorld {
         material.dispose();
       }
     });
+    this.reflections.dispose();
     this.scene3d.clear();
     // Every car in the scene shares one set of body geometries, and the traverse
     // above has just disposed them. Drop the cache that hands them out, or the

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { TRACKS } from '../src/tracks.js';
+import { metres } from '../src/scale.js';
 import { CAR, applyTrack } from '../src/config.js';
 import { Car, CAR_FOOTPRINT } from '../src/entities/Car.js';
 
@@ -106,7 +107,19 @@ for (const hz of [30, 60, 120]) {
   const brake = testCar();
   brake.vy = -CAR.maxSpeed;
   for (let i = 0; i < hz * 0.4; i++) brake.update(1 / hz, { throttle: -1, steer: 0 }, true);
-  assert.ok(brake.speed >= 0 && brake.speed < CAR.maxSpeed * 0.15, 'V8 brakes must stop the car promptly');
+  assert.ok(brake.speed > CAR.maxSpeed * .87 && brake.speed < CAR.maxSpeed * .92);
+  const launch = testCar(10000, 26000);
+  let frames = 0;
+  while (launch.speed < CAR.maxSpeed * 100 / 220 && frames < hz * 6) {
+    launch.update(1 / hz, { throttle: 1, steer: 0 }, true);
+    frames++;
+  }
+  assert.ok(frames / hz > 3.7 && frames / hz < 3.9, 'V8 launch should take about 3.8s to 100');
+  for (; frames < hz * 9; frames++) launch.update(1 / hz, { throttle: 1, steer: 0 }, true);
+  assert.equal(launch.speed, CAR.maxSpeed);
+  const y = launch.y;
+  for (let i = 0; i < hz * 4 && launch.speed > 0; i++) launch.update(1 / hz, { throttle: -1, steer: 0 }, true);
+  assert.ok(y - launch.y > metres(114) && y - launch.y < metres(119));
 }
 assert.deepEqual(handlingTrace(eastbourne), expected, 'Returning from Manfeild must restore road handling');
 console.log('Manfeild handling PASS: stationary steering, race-speed taps, grass recovery and braking at 30/60/120Hz');

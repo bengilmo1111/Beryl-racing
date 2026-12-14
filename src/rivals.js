@@ -35,8 +35,8 @@ export function buildRivals(def, track) {
   }
   const cars = def.rivals.map((spec, i) => ({
     distance: metres(12 + Math.floor(i / 2) * 10),
-    lane: metres(i % 2 ? -2.3 : 2.3),
-    cruise: kmhToUnits(spec.speedKmh), speed: 0, lateral: 0,
+    lane: metres(i % 2 ? -2.3 : 2.3), targetLane: metres(i % 2 ? -2.3 : 2.3),
+    accel: kmhToUnits(23 + spec.speedKmh / 100), cruise: kmhToUnits(spec.speedKmh), speed: 0, lateral: 0,
   }));
   cars.forEach(place);
   let playerDistance = 0, previousPlayerDistance = 0;
@@ -52,22 +52,36 @@ export function buildRivals(def, track) {
       playerDistance += delta;
       previousPlayerDistance = d;
       for (const car of cars) {
-        const here = pose(car.distance), ahead = pose(car.distance + metres(35));
+        const here = pose(car.distance), ahead = pose(car.distance + metres(57));
         const bend = Math.acos(Math.max(-1, Math.min(1, here.tx * ahead.tx + here.ty * ahead.ty)));
-        let target = car.cruise / (1 + bend * 1.8);
-        // Hold a gap to cars in the same lane, including Beryl. The other
-        // lane remains free for passing; competitors never drive through her.
+        let target = car.cruise / (1 + bend * 0.87);
         const playerLane = -(player.x - p.x) * Math.cos(p.rotation)
           - (player.y - p.y) * Math.sin(p.rotation);
         const leaders = [...cars.filter(other => other !== car),
           { distance: playerDistance, lane: playerLane, speed: Math.max(0, player.speed) }];
+        // Only commit on a straight, with room in front and behind.
+        // Reserve the destination lane while crossing so two cars cannot
+        // choose the same gap in one tick.
+        const blocked = leaders.some(other => Math.abs(other.lane - car.lane) < metres(2)
+          && wrap(other.distance - car.distance) < metres(32) && other.speed < target - metres(2));
+        if (blocked && bend < .12 && car.lane === car.targetLane) {
+          const clear = leaders.every(other => {
+            const gap = wrap(other.distance - car.distance);
+            return gap > metres(36) && length - gap > metres(22)
+              || (Math.abs(other.lane + car.lane) > metres(2.5)
+                && Math.abs((other.targetLane ?? other.lane) + car.lane) > metres(2.5));
+          });
+          if (clear) car.targetLane = -car.lane;
+        }
+        const step = metres(4.2) * dt;
+        car.lane += Math.max(-step, Math.min(step, car.targetLane - car.lane));
         for (const leader of leaders) {
           const gap = wrap(leader.distance - car.distance);
-          if (Math.abs(leader.lane - car.lane) < metres(2) && gap < metres(9)) {
+          if (Math.abs(leader.lane - car.lane) < metres(2.1) && gap < metres(28)) {
             target = Math.min(target, Math.max(0, leader.speed + (gap - metres(6)) * 2));
           }
         }
-        car.speed += Math.max(-kmhToUnits(160) * dt, Math.min(kmhToUnits(220) * dt, target - car.speed));
+        car.speed += Math.max(-kmhToUnits(57) * dt, Math.min(car.accel * dt, target - car.speed));
         car.distance += car.speed * dt;
         place(car);
       }

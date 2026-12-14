@@ -158,6 +158,32 @@ const v8 = await page.evaluate(async () => {
   return out;
 });
 
+// At redline the old intake oscillator held a piercing 827 Hz note.
+// Measure the actual synth mix, including harmonics, after the filters settle.
+const v8Mix = await page.evaluate(async () => {
+  const { SynthVoice } = await import('/src/audio/engineVoices.js');
+  const rate = 24000;
+  const ctx = new OfflineAudioContext(2, rate, rate);
+  const split = ctx.createChannelMerger(2);
+  split.connect(ctx.destination);
+  const bus = ctx.createGain();
+  const treble = ctx.createBiquadFilter();
+  treble.type = 'highpass';
+  treble.frequency.value = 750;
+  bus.connect(split, 0, 0);
+  bus.connect(treble).connect(split, 0, 1);
+  const voice = new SynthVoice(ctx, bus, { cylinders: 8 });
+  voice.render({ firing: 6200 / 15, load: .7, through: 1, shifting: false }, 0);
+  const buffer = await ctx.startRendering();
+  function rms(index) {
+    const data = buffer.getChannelData(index).subarray(rate / 2);
+    return Math.sqrt(data.reduce((sum, sample) => sum + sample * sample, 0) / data.length);
+  }
+  return { full: rms(0), treble: rms(1) };
+});
+console.log('V8 redline RMS', v8Mix);
+assert.ok(v8Mix.full > .05 && v8Mix.treble < v8Mix.full * .2, 'V8 should have a strong low exhaust note');
+
 // The recordings, rendered offline and measured.
 //
 // An OfflineAudioContext is the only way to inspect what a Web Audio graph

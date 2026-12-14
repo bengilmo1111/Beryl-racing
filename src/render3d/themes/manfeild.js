@@ -17,6 +17,7 @@ import { C, basic, lambert } from '../palette.js';
 import { labelTexture } from '../textures.js';
 import { buildManfeildParallax } from './manfeildParallax.js';
 import { manfeildStandZ } from '../../structures.js';
+import { circuitCorners } from '../../manfeild.js';
 import { metres } from '../../scale.js';
 import { bakeStatic } from '../bake.js';
 import { addGableRoof } from '../houses.js';
@@ -165,6 +166,17 @@ function buildGrandstand(track) {
     box(stand, 18, 250, 18, M.timber, -260, 125, z);
     box(stand, 18, 250, 18, M.timber, 24, 125, z);
   }
+  const crowd = new Group();
+  const shirts = [M.fadedRed, M.bottleGreen, M.cream, M.paleBlue, M.ink];
+  for (let row = 0; row < 5; row++) {
+    for (let seat = 0; seat < 19; seat++) {
+      if ((seat * 3 + row) % 7 === 0) continue;
+      const x = -44 * row, y = 56 + row * 18, z = seat * 42 - 378;
+      box(crowd, 24, 40, 28, shirts[(row * 3 + seat) % shirts.length], x, y, z);
+      cylinder(crowd, 10, 10, 21, M.strawLight, x, y + 30, z);
+    }
+  }
+  stand.add(bakeStatic(crowd) || crowd);
   const roof = box(stand, 330, 14, 900, M.corrugated, -120, 255, 0);
   roof.rotation.z = -0.08;
 
@@ -317,24 +329,13 @@ function buildMownInfield(track) {
 const FENCE_SETBACK = metres(11);
 const FENCE_POST_SPACING = metres(7);
 
-// Which way is "out" at each sample. On a closed circuit that is simply away
-// from the middle, so the centroid answers it without any authoring.
+// The lap runs anticlockwise in the X/Z plane. Follow the local edge
+// normal even in concave sections where the centroid points along the road.
 function outwardFrom(track) {
-  let cx = 0;
-  let cz = 0;
-  for (const p of track.centerline) {
-    cx += p.x;
-    cz += p.y;
-  }
-  cx /= track.centerline.length;
-  cz /= track.centerline.length;
-  return (i) => {
-    const p = track.centerline[i];
-    const dx = p.x - cx;
-    const dz = p.y - cz;
-    const len = Math.hypot(dx, dz) || 1;
-    return { x: dx / len, z: dz / len };
-  };
+  return i => ({
+    x: (track.right[i].x - track.centerline[i].x) / track.half,
+    z: (track.right[i].y - track.centerline[i].y) / track.half,
+  });
 }
 
 function buildPerimeterFence(track) {
@@ -390,65 +391,44 @@ function buildBrakingBoards(track) {
   const n = line.length;
   const outward = outwardFrom(track);
 
-  // Curvature at each sample, smoothed over a car length or so.
-  const look = Math.max(2, Math.round(n / 90));
-  const turning = [];
-  for (let i = 0; i < n; i += 1) {
-    const a = line[(i - look + n) % n];
-    const b = line[i];
-    const c = line[(i + look) % n];
-    const abx = b.x - a.x;
-    const aby = b.y - a.y;
-    const bcx = c.x - b.x;
-    const bcy = c.y - b.y;
-    const cross = abx * bcy - aby * bcx;
-    const dot = abx * bcx + aby * bcy;
-    turning.push(Math.abs(Math.atan2(cross, dot)));
-  }
-
-  // Local maxima of curvature, spaced out so one long corner gets one set.
-  const corners = [];
-  const apart = Math.round(n / 22);
-  for (let i = 0; i < n; i += 1) {
-    if (turning[i] < 0.06) continue;
-    let peak = true;
-    for (let k = -apart; k <= apart; k += 1) {
-      if (turning[(i + k + n) % n] > turning[i]) { peak = false; break; }
-    }
-    if (!peak) continue;
-    if (corners.some((c) => Math.min(Math.abs(c - i), n - Math.abs(c - i)) < apart)) continue;
-    corners.push(i);
-  }
-
-  // Boards sit back up the road from the corner, on the outside of it.
-  const spacing = Math.round(n * (metres(50) / trackLength(track)));
-  for (const corner of corners) {
-    ['3', '2', '1'].forEach((label, k) => {
-      const i = (corner - (3 - k) * spacing + n * 4) % n;
+  for (const corner of circuitCorners(track)) {
+    let i = corner, distance = 0;
+    for (const marker of [50, 100, 150]) {
+      while (distance < metres(marker)) {
+        const prev = (i + n - 1) % n;
+        distance += Math.hypot(line[i].x - line[prev].x, line[i].y - line[prev].y);
+        i = prev;
+      }
       const out = outward(i);
-      const board = textBoard(label, 78, 78, {
-        color: '#24333a', background: '#f3ead2', fontSize: 96,
+      const board = textBoard(String(marker), metres(2.6), metres(1.45), {
+        color: '#152e36', background: '#fff9dc', fontSize: 96,
       });
-      const at = track.half + metres(7);
-      board.position.set(line[i].x + out.x * at, metres(1.3), line[i].y + out.z * at);
+      const at = track.half + metres(3.4);
+      box(board, 7, metres(1), 7, M.timber, 0, -metres(1), 0);
+      board.position.set(line[i].x + out.x * at, metres(1.45), line[i].y + out.z * at);
       board.rotation.y = nearestTrackFrame(track, line[i].x, line[i].y).yaw + Math.PI;
       group.add(board);
-    });
+    }
   }
   return group;
 }
 
-function trackLength(track) {
-  const line = track.centerline;
-  let total = 0;
-  for (let i = 0; i < line.length; i += 1) {
-    const j = (i + 1) % line.length;
-    total += Math.hypot(line[j].x - line[i].x, line[j].y - line[i].y);
+function buildTyreWalls(walls) {
+  const group = new Group();
+  for (const { a, b } of walls) {
+    const count = Math.ceil(Math.hypot(b.x-a.x, b.y-a.y) / metres(.68));
+    for (let j = 0; j < count; j++) {
+      const t = (j + .5) / count;
+      const x = a.x + t*(b.x-a.x), z = a.y + t*(b.y-a.y);
+      for (let row = 0; row < 4; row++) {
+        cylinder(group, 20, 20, 14, row === 2 ? M.cream : M.ink, x, 7 + row*15, z);
+      }
+    }
   }
-  return total;
+  return bakeStatic(group) || group;
 }
 
-export function buildManfeild(track, def, terrain) {
+export function buildManfeild(track, def, terrain, walls) {
   const root = new Group();
   const frame = roadFrame(track);
 
@@ -461,6 +441,7 @@ export function buildManfeild(track, def, terrain) {
   root.add(venue);
 
   root.add(buildPerimeterFence(track));
+  root.add(buildTyreWalls(walls));
   root.add(buildBrakingBoards(track));
   root.add(buildMarshalPosts(track, def));
   root.add(buildCornerFurniture(track));

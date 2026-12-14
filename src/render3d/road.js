@@ -4,7 +4,7 @@ import { inTriangle } from '../arrival.js';
 // all built from the geometry buildTrack() already produces. No new track maths
 // lives here: `left` and `right` are the same offset polylines the 2D renderer
 // filled as quads.
-import { BufferGeometry, BufferAttribute, Mesh, PlaneGeometry, CircleGeometry, Group, DoubleSide } from 'three';
+import { Color, BufferGeometry, BufferAttribute, Mesh, PlaneGeometry, CircleGeometry, Group, DoubleSide } from 'three';
 import { WORLD } from '../config.js';
 export { findJunctions } from '../roadSurface.js';
 import { atLeast, worldDiagonal } from '../scale.js';
@@ -33,6 +33,8 @@ export const CENTRE_LINE_Y = 0.4;
 export const KERB_Y = 5;
 
 const KERB_WIDTH = 14;
+const CIRCUIT_KERB = 46;
+const RUNOFF = new Color(0xbba680);
 const APRON_WIDTH = 54; // matches the 2D lineStyle(54, deepHill) run-off band
 
 // Centre line markings. At ~59 units/metre these are a 15cm-wide stripe in a
@@ -245,7 +247,7 @@ export function buildKerbs(track, theme, skipAt = null, roads = null) {
   return [left, right].map((edge) => {
     const mesh = buildRibbon(
       edge,
-      offsetOutward(edge, centerline, theme === 'otaki' ? 5 : KERB_WIDTH),
+      offsetOutward(edge, centerline, rumble ? CIRCUIT_KERB : theme === 'otaki' ? 5 : KERB_WIDTH),
       heightsFor(track, KERB_Y),
       colorAt,
       closed,
@@ -362,6 +364,23 @@ export function buildCentreLine(track, skipAt = null) {
 // Darker run-off band outside each kerb, for depth against the grass.
 export function buildApron(track, theme = null, skipAt = null, roads = null) {
   const { left, right, centerline, closed, surfaces } = track;
+  if (theme === 'manfield') {
+    // Widen the gravel on the outside of each bend. The centre of a
+    // chord lies inside the bend, opposite the direction of the runoff.
+    const n = centerline.length;
+    return [left, right].map(edge => {
+      const inner = offsetOutward(edge, centerline, CIRCUIT_KERB);
+      const outer = inner.map((point, i) => {
+        const a = centerline[(i + n - 26) % n], b = centerline[(i + 26) % n];
+        const c = centerline[i];
+        const nx = (edge[i].x - c.x) / track.half, ny = (edge[i].y - c.y) / track.half;
+        const bend = (2*c.x - a.x - b.x)*nx + (2*c.y - a.y - b.y)*ny;
+        const width = 28 + Math.min(278, Math.max(0, bend - 80));
+        return { x: point.x + width * nx, y: point.y + width * ny };
+      });
+      return buildRibbon(inner, outer, APRON_Y, () => RUNOFF, closed);
+    });
+  }
   const verge = vergeColour(theme);
   const dust = dustColour(theme);
   const colorAt = (i) => (surfaces && surfaces[i] === 'gravel' ? dust : verge);

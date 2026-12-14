@@ -28,6 +28,7 @@ import {
   TorusGeometry,
   CatmullRomCurve3,
 } from 'three';
+import { fitCoachwork } from './berylCoachwork.js';
 import { CAR } from '../config.js';
 import { C, lambert, basic } from './palette.js';
 import { toThree, yawFor, alphaFor } from './coords.js';
@@ -750,41 +751,17 @@ function addMinorFront(chassis, materials) {
   chassis.add(ellipsoid(1.1, 2.5, 1.4, 0, 48.8, -L * 0.499, materials.chrome));
 }
 
-// `bodyColor` paints the shell, the greenhouse, both pairs of wings and the
-// wheel dishes: every panel the eye reads as the car's colour.
-//
-// `identity` is what makes a car *Beryl* rather than merely a Minor — her red
-// pinstripe and her number plate. Traffic keeps the chrome, the grille and the
-// lamps, because those are the model rather than the car; it gives up the two
-// details that are hers, because a road full of Minors all wearing her plate
-// would read worse than an empty one.
-export function buildBeryl({ bodyColor = TURQUOISE, identity = true, photoBody = false } = {}) {
-  const materials = {
-    // A flat body colour under restrained sunlight highlights — the turquoise
-    // default is photo-informed. Phong needs no environment map and keeps the
-    // rounded body readable at chase distance.
-    body: new MeshPhongMaterial({ color: bodyColor, specular: 0x88c9ce, shininess: 65 }),
-    glass: new MeshPhongMaterial({ color: 0x426b78, specular: 0xb3d4dc, shininess: 90, side: DoubleSide }),
-    chrome: new MeshPhongMaterial({ color: 0xdbe6e3, specular: 0xffffff, shininess: 100 }),
-    accent: lambert(C.red, { flatShading: false }),
-    lamp: lambert(0xfff2c4, { flatShading: false }),
-    tyre: lambert(0x181a1d, { flatShading: false }),
-    whitewall: lambert(0xe9e9e2, { flatShading: false }),
-    grille: lambert(0x3f474d, { flatShading: false }),
-    plate: lambert(0x20292c, { flatShading: false }),
-  };
-
-  const { body, cabin, shell, greenhouse, wings, glass, screenTrim, sideSeals, wipers, lettering } = berylShapes(photoBody);
-
-  if (photoBody) {
-    materials.glass.color.setHex(0xffffff);
-    materials.glass.vertexColors = true;
+function addFrontBumper(chassis, materials) {
+  const curve = new CatmullRomCurve3([-1, -0.85, -0.5, 0, 0.5, 0.85, 1].map(t =>
+    new Vector3(t * W * 0.485, 23, -L * 0.516 + 14 * Math.abs(t) ** 4)));
+  chassis.add(new Mesh(new TubeGeometry(curve, 28, 3, 8), materials.chrome));
+  for (const point of [curve.points[0], curve.points.at(-1)]) {
+    chassis.add(ellipsoid(3, 3, 3, point.x, point.y, point.z, materials.chrome));
   }
+}
 
-  const root = new Group();
-  root.rotation.order = 'YXZ';
-  const chassis = new Group();
-  root.add(chassis);
+function addProceduralBody(chassis, materials, photoBody, identity) {
+  const { body, cabin, shell, greenhouse, wings, glass, screenTrim, sideSeals, wipers, lettering } = berylShapes(photoBody);
 
   const bodyMesh = new Mesh(shell, materials.body);
   bodyMesh.name = 'body-shell';
@@ -813,9 +790,7 @@ export function buildBeryl({ bodyColor = TURQUOISE, identity = true, photoBody =
   // Trim and lamps keep their established colours and identity details. Each is
   // hung off the shell it belongs to rather than a remembered coordinate.
   if (photoBody) {
-    const curve = new CatmullRomCurve3([-1, -0.85, -0.5, 0, 0.5, 0.85, 1].map(t =>
-      new Vector3(t * W * 0.485, 23, -L * 0.516 + 14 * Math.abs(t) ** 4)));
-    chassis.add(new Mesh(new TubeGeometry(curve, 28, 3, 8), materials.chrome));
+    addFrontBumper(chassis, materials);
   } else chassis.add(buildBumper(W * 0.90, -L * 0.505, 28, materials.chrome));
   chassis.add(buildBumper(W * 0.90, L * 0.505, 28, materials.chrome));
   for (const sx of [-1, 1]) {
@@ -901,6 +876,50 @@ export function buildBeryl({ bodyColor = TURQUOISE, identity = true, photoBody =
   // Bonnet centre strip and boot handle, seated on the body skin they run along.
   if (!photoBody) chassis.add(box(1.6, 1.6, L * 0.24, 0, topAt(stationAt(body, -L * 0.33), 0) + 0.4, -L * 0.33, materials.chrome));
   chassis.add(box(W * 0.30, 1.6, 1.6, 0, topAt(stationAt(body, L * 0.41), 0) + 0.4, L * 0.41, materials.chrome));
+
+}
+
+// `bodyColor` paints the shell, the greenhouse, both pairs of wings and the
+// wheel dishes: every panel the eye reads as the car's colour.
+//
+// `identity` is what makes a car *Beryl* rather than merely a Minor — her red
+// pinstripe and her number plate. Traffic keeps the chrome, the grille and the
+// lamps, because those are the model rather than the car; it gives up the two
+// details that are hers, because a road full of Minors all wearing her plate
+// would read worse than an empty one.
+export function buildBeryl({ bodyColor = TURQUOISE, identity = true, coachwork = null, photoBody = !!coachwork } = {}) {
+  const materials = {
+    // A flat body colour under restrained sunlight highlights — the turquoise
+    // default is photo-informed. Phong needs no environment map and keeps the
+    // rounded body readable at chase distance.
+    body: new MeshPhongMaterial({ color: bodyColor, specular: 0x88c9ce, shininess: 65 }),
+    glass: new MeshPhongMaterial({ color: 0x426b78, specular: 0xb3d4dc, shininess: 90, side: DoubleSide }),
+    chrome: new MeshPhongMaterial({ color: 0xdbe6e3, specular: 0xffffff, shininess: 100 }),
+    accent: lambert(C.red, { flatShading: false }),
+    lamp: lambert(0xfff2c4, { flatShading: false }),
+    tyre: lambert(0x181a1d, { flatShading: false }),
+    whitewall: lambert(0xe9e9e2, { flatShading: false }),
+    grille: lambert(0x3f474d, { flatShading: false }),
+    plate: lambert(0x20292c, { flatShading: false }),
+  };
+
+  if (photoBody) {
+    materials.glass.color.setHex(0xffffff);
+    materials.glass.vertexColors = true;
+  }
+
+  const root = new Group();
+  root.rotation.order = 'YXZ';
+  const chassis = new Group();
+  root.add(chassis);
+
+  if (coachwork) {
+    fitCoachwork(chassis, coachwork, materials);
+    addFrontBumper(chassis, materials);
+    addMinorFront(chassis, materials);
+  } else {
+    addProceduralBody(chassis, materials, photoBody, identity);
+  }
 
   const wheels = [];
   const layout = [

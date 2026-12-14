@@ -51,7 +51,9 @@ export class BootScene extends Phaser.Scene {
     // RaceScene.create() runs this import has always resolved.
     // Stashed on the registry rather than re-imported by RaceScene: a static
     // import there would pull three.js back into the default chunk.
-    this.game.registry.set('__render3d', await import('../render3d/index.js'));
+    const renderer = await import('../render3d/index.js');
+    await renderer.preloadBeryl();
+    this.game.registry.set('__render3d', renderer);
 
     // Hide the HTML loading splash now that textures are ready.
     const loading = document.getElementById('loading');

@@ -9,6 +9,7 @@ import {
   PlaneGeometry,
   Mesh,
   MeshLambertMaterial,
+  MeshBasicMaterial,
   MeshPhongMaterial,
   SphereGeometry,
   Raycaster,
@@ -21,7 +22,7 @@ import { BERYL } from './beryl.js';
 const W = BERYL.width;
 const L = BERYL.length;
 
-const REAL_BERYL_TURQUOISE = 0x13b9e2;
+const REAL_BERYL_TURQUOISE = 0x13bdf0;
 const BASE_BERYL_TURQUOISE = 0x19bdd0;
 const BASE_GLASS = 0x426b78;
 
@@ -73,7 +74,7 @@ function addRearIdentity(chassis, texture) {
 
   // The small atlas contains only the markings from the owner's photographs.
   // Subdivide each print so its edges follow the metal or glass underneath.
-  const print = new MeshPhongMaterial({ map: texture, transparent: true, depthWrite: false });
+  const print = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
   const marking = (name, rect, x, y, width, height, depthAt) => {
     const geometry = new PlaneGeometry(width, height, 8, 6);
     geometry.translate(x, y, 0);
@@ -100,6 +101,9 @@ function addRearIdentity(chassis, texture) {
   const bumperPoints = [-1, -0.75, -0.35, 0, 0.35, 0.75, 1].map(t =>
     [t * W * 0.5, 24, L * 0.52 - 10 * Math.pow(Math.abs(t), 3)]);
   line(bumperPoints, 3.3, chrome, 'curved-rear-bumper');
+  for (const [x, y, z] of [bumperPoints[0], bumperPoints.at(-1)]) {
+    chassis.add(ellipsoid(3.3, 3.3, 3.3, x, y, z, chrome));
+  }
   line(bumperPoints.map(([x, y, z]) => [x, y + 3.2, z - 0.6]), 1.8, paint, 'painted-bumper-top');
   for (const sx of [-1, 1]) {
     const x = sx * W * 0.35;
@@ -133,7 +137,7 @@ function addRearIdentity(chassis, texture) {
     W * 0.31, 8.8, () => L * 0.516);
   frontPlate.rotation.y = Math.PI;
   marking('Minor-1000-badge', [164, 4, 130, 32], 0, 49, W * 0.14, 2.7, aboveBoot);
-  marking('sailor-and-signature', [4, 4, 152, 208], W * 0.20, 54.5, 16, 14, aboveBoot);
+  marking('sailor-and-signature', [4, 4, 152, 208], W * 0.181, 54.5, 14, 14, aboveBoot);
   const glass = [chassis.getObjectByName('rear-window')];
   marking('rear-window-sticker', [282, 132, 46, 46], 26, 71, 3.9, 3.5,
     (x, y) => surfaceZ(x, y, glass) + 0.45);
@@ -170,7 +174,7 @@ function tunePaintAndGlass(rig) {
       material.color.setHex(REAL_BERYL_TURQUOISE);
       if (material.emissive) {
         material.emissive.setHex(0x08759b);
-        material.emissiveIntensity = 0.32;
+        material.emissiveIntensity = 0.5;
       }
     } else if (colour === BASE_GLASS) {
       material.color.setHex(0x587d88);
