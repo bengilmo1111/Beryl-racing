@@ -18,8 +18,8 @@ const RIG = {
 
 // Speed effect, replacing the 2D `baseZoom - 0.12 * speedRatio` zoom-out. Split
 // across FOV and distance so the car itself doesn't visibly warp at speed.
-const FOV_GAIN = 0.14;
-const DIST_GAIN = 0.1;
+const FOV_GAIN = 0.075;
+const DIST_GAIN = 0.065;
 
 // Per-frame lerp alphas at 60fps (see alphaFor). Position matches the 2D
 // camera's startFollow(0.16). Yaw is deliberately slower so the camera lags
@@ -55,7 +55,8 @@ export class ChaseCamera {
   }
 
   setCompact(compact) {
-    this.rig = compact ? RIG.compact : RIG.desktop;
+    const base = compact ? RIG.compact : RIG.desktop;
+    this.rig = this.track?.closed ? { ...base, height: base.height + 44, dist: base.dist + 54, lookHeight: 12 } : base;
   }
 
   // xorshift32, so camera shake can never perturb the seeded global RNG.

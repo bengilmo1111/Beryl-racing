@@ -10,6 +10,7 @@ const checks = [
   'road-contact',
   'arcade-driving',
   'rivals',
+  'beryl-model',
   'polish-contracts',
 ];
 const started = Date.now();

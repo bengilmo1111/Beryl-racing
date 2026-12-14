@@ -243,13 +243,13 @@ export function startHarness({ Phaser, config, createGame }) {
 
   const step = (frames) => stepFrames(frames, true);
 
-  function state(includeFrameTimes = true) {
+  function state(includeFrameTimes = true, keepRacing = false) {
     const scene = game.scene.getScene('Race');
     if (!scene?.sys?.isActive() || !scene.car) return null;
 
     const gates = scene.track.checkpoints;
     const checkpointsTotal = gates.length;
-    const circuitComplete = scene.mode === 'circuit' && scene.lastCompletionTimeMs != null;
+    const circuitComplete = !keepRacing && scene.mode === 'circuit' && scene.lastCompletionTimeMs != null;
     const finished = !!scene.finished || circuitComplete;
     const checkpointsHit = finished
       ? checkpointsTotal
@@ -296,6 +296,7 @@ export function startHarness({ Phaser, config, createGame }) {
     // every single-frame bot decision. Not part of the public D1 contract.
     _stepNoRender: (frames) => stepFrames(frames, false),
     _stateLite: () => state(false),
+    _drivingState: () => state(false, true),
     _render: renderFrame,
     // Screenshots must composite both layers. The Phaser canvas is transparent
     // now, so reading it alone yields HUD-on-nothing — which would leave CI

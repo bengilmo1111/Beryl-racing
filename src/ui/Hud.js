@@ -13,7 +13,9 @@
 // carry (which lap, how far along) moved into the timing panel, where they read
 // alongside the clock they belong to.
 import { formatTime, FONT, uiScale, isCompact, pinUiLayer } from './format.js';
-import { COLORS } from '../config.js';
+import { transmission } from '../audio/EngineSound.js';
+import { unitsToKmh } from '../scale.js';
+import { CAR, COLORS } from '../config.js';
 
 export class Hud {
   constructor(scene) {
@@ -92,6 +94,24 @@ export class Hud {
       this.flash,
     ]);
 
+    if (scene.rivals) {
+      this.gear = 0;
+      const panel = scene.add.graphics().fillStyle(0x12363b, .9).fillRoundedRect(0, 0, 216, 174, 12);
+      const line = scene.track.centerline;
+      const xs = line.map(p => p.x), ys = line.map(p => p.y);
+      const x = Math.min(...xs), y = Math.min(...ys);
+      const width = Math.max(...xs) - x, height = Math.max(...ys) - y;
+      const scale = Math.min(184 / width, 80 / height);
+      this.project = p => ({ x: 108 + (p.x - x - width/2) * scale, y: 55 + (p.y - y - height/2) * scale });
+      panel.lineStyle(4, 0xc1e6d8).strokePoints(line.filter((_, i) => i % 8 === 0).map(this.project), true);
+      this.dials = scene.add.graphics();
+      this.speed = scene.add.text(96, 144, '', { ...panelStyle, fontSize: '42px', fontStyle: '700' }).setOrigin(1, .5);
+      const units = scene.add.text(102, 147, 'km/h', { ...panelStyle, fontSize: '17px' }).setOrigin(0, .5);
+      this.gearText = scene.add.text(183, 144, '', { ...panelStyle, fontSize: '34px', fontStyle: '700', color: '#ffd166' }).setOrigin(.5);
+      this.circuit = scene.add.container(0, 0, [panel, this.dials, this.speed, units, this.gearText]);
+      this.layer.add(this.circuit);
+      this.updateCircuit();
+    }
     this.pin = () => pinUiLayer(scene, this.layer);
     scene.scale.on('resize', this.reposition, this);
     scene.events.on('postupdate', this.pin);
@@ -109,6 +129,10 @@ export class Hud {
     const rawScale = uiScale(scene, 0.7, 1.1);
     const s = isCompact(scene) ? Math.max(rawScale, 0.84) : rawScale;
 
+    if (this.circuit) {
+      const scale = Math.min(s, h / 560, w / 800);
+      this.circuit.setScale(scale).setPosition(w - 216 * scale - 14, isCompact(scene) || scene.touch ? 60 : h - 174 * scale - 14);
+    }
     const labelSize = Math.round(20 * s);
     const bigSize = Math.round(46 * s);
     const rowSize = Math.round(22 * s);
@@ -189,6 +213,26 @@ export class Hud {
     const filled = Math.max(barH, barW * Math.min(1, Math.max(0, this.progress)));
     this.bg.fillStyle(COLORS.sunshine, 1);
     this.bg.fillRoundedRect(barX, barY, filled, barH, r);
+  }
+
+  updateCircuit() {
+    const { car, rivals } = this.scene;
+    const speed = Math.abs(car.speed);
+    const { gear, through } = transmission(speed / CAR.maxSpeed, this.gear, true);
+    this.gear = gear;
+    this.speed.setText(String(Math.round(unitsToKmh(speed))));
+    this.gearText.setText(car.speed < 0 ? 'R' : String(gear + 1));
+    const g = this.dials.clear();
+    for (const vehicle of [...rivals.cars, car]) {
+      const { x, y } = this.project(vehicle);
+      const player = vehicle === car;
+      g.fillStyle(0x10252b).fillCircle(x, y, player ? 8 : 5);
+      g.fillStyle(player ? 0x2ec4d6 : 0xffce60).fillCircle(x, y, player ? 6 : 3.5);
+    }
+    for (let i = 0; i < 16; i++) {
+      const color = i >= 14 ? 0xff6955 : i >= 11 ? 0xffce60 : 0x41d6bf;
+      g.fillStyle(color, i < Math.round(16 * through) ? 1 : .22).fillRect(13 + i * 12, 111, 9, 7);
+    }
   }
 
   setCurrent(ms) {

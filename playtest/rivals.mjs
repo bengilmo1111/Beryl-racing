@@ -3,11 +3,26 @@ import { TRACKS } from '../src/tracks.js';
 import { applyTrack } from '../src/config.js';
 import { buildTrack, distanceToCenterline } from '../src/track.js';
 import { buildRivals } from '../src/rivals.js';
+import { tyreWalls } from '../src/manfeild.js';
+import { buildApron } from '../src/render3d/road.js';
 import { metres } from '../src/scale.js';
 
 const def = TRACKS.find(track => track.id === 'manfield');
 applyTrack(def);
 const track = buildTrack();
+assert.ok(track.half >= metres(6), 'Leave enough width for three-wide passing');
+const walls = tyreWalls(track);
+assert.ok(walls.length > 0);
+for (const { a, b } of walls) {
+  for (const p of [a, b, { x: (a.x+b.x)/2, y: (a.y+b.y)/2 }]) {
+    assert.ok(distanceToCenterline(p.x, p.y, track.centerline) > track.half + metres(5), 'Walls clear the gravel');
+  }
+}
+for (const strip of buildApron(track, def.theme)) {
+  for (const key of ['position', 'color']) {
+    assert.ok(strip.geometry.attributes[key].array.every(Number.isFinite), 'Runoff needs valid vertices and colours');
+  }
+}
 const fleet = buildRivals(def, track);
 const player = { ...track.start, speed: 0 };
 assert.equal(fleet.cars.length, 4);

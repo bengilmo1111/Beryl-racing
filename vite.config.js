@@ -14,6 +14,9 @@ import { readFileSync } from 'node:fs';
 // paths").
 export default defineConfig(() => ({
   base: './',
+  // The race renderer is lazy. Discover its loaders before the first lap so
+  // Vite won't reload a running game when it first encounters these imports.
+  optimizeDeps: { include: ['three/addons/loaders/GLTFLoader.js', 'three/addons/utils/BufferGeometryUtils.js'] },
   define: { __BUILD_SHA__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'development') },
   plugins: [{
     name: 'publish-game-manifest',

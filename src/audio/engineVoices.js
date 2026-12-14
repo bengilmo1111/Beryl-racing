@@ -222,13 +222,18 @@ export class SynthVoice extends Voice {
     // Body: the low thump of the firing pulses. A sawtooth an octave below the
     // firing frequency, kept muffled — this is the part you feel.
     this.body = ctx.createOscillator();
-    this.body.type = 'sawtooth';
+    if (this.bigEngine) {
+      // A two-revolution exhaust cycle with uneven accents from the banks.
+      // Keep the crank and second harmonic stronger than the firing note.
+      const harmonics = new Float32Array([0, .08, .4, .16, .86, .11, .19, .09, .32, .05, .1]);
+      this.body.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
+    } else this.body.type = 'sawtooth';
     this.bodyGain = ctx.createGain();
     this.bodyGain.gain.value = this.bigEngine ? 0.72 : 0.5;
     this.bodyFilter = ctx.createBiquadFilter();
     this.bodyFilter.type = 'lowpass';
     this.bodyFilter.frequency.value = 220;
-    this.bodyFilter.Q.value = 3;
+    this.bodyFilter.Q.value = this.bigEngine ? .75 : 3;
     this.body.connect(this.bodyGain).connect(this.bodyFilter).connect(this.gain);
 
     // Bark: the firing frequency itself through a resonant bandpass that opens
@@ -236,7 +241,7 @@ export class SynthVoice extends Voice {
     this.bark = ctx.createOscillator();
     this.bark.type = 'sawtooth';
     this.barkGain = ctx.createGain();
-    this.barkGain.gain.value = this.bigEngine ? 0.42 : 0.34;
+    this.barkGain.gain.value = this.bigEngine ? 0.18 : 0.34;
     this.barkFilter = ctx.createBiquadFilter();
     this.barkFilter.type = 'bandpass';
     this.barkFilter.frequency.value = 600;
@@ -260,6 +265,14 @@ export class SynthVoice extends Voice {
     // Oscillators are the most even thing in this file, so they want the wander
     // more than the recordings do.
     const f = firing * wander(now, load, SYNTH_WANDER);
+    if (this.bigEngine) {
+      this.body.frequency.setTargetAtTime(f / 8, now, GLIDE);
+      this.bodyFilter.frequency.setTargetAtTime(140 + f * .62 + load * 120, now, GLIDE);
+      this.bark.frequency.setTargetAtTime(f / 4, now, GLIDE);
+      this.barkFilter.frequency.setTargetAtTime(170 + f * .7 + load * 330, now, GLIDE);
+      this.barkFilter.Q.setTargetAtTime(.82, now, GLIDE);
+      return;
+    }
     this.body.frequency.setTargetAtTime(f * 0.5, now, GLIDE);
     this.bark.frequency.setTargetAtTime(f, now, GLIDE);
     this.whine.frequency.setTargetAtTime(f * 2, now, GLIDE);
@@ -269,9 +282,8 @@ export class SynthVoice extends Voice {
     this.barkFilter.frequency.setTargetAtTime(420 + f * 3.2 + load * 900, now, GLIDE);
     this.barkFilter.Q.setTargetAtTime(1.4 + load * 2.6, now, GLIDE);
     this.bodyFilter.frequency.setTargetAtTime(160 + f * 1.1, now, GLIDE);
-    const whine = this.bigEngine ? 0.35 : 1;
     this.whineGain.gain.setTargetAtTime(
-      shifting ? 0.004 : (0.012 + load * 0.05 * (0.25 + through * 0.75)) * whine,
+      shifting ? 0.004 : (0.012 + load * 0.05 * (0.25 + through * 0.75)),
       now,
       GLIDE
     );

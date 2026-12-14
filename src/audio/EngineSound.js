@@ -46,6 +46,16 @@ const DEFAULT_ENGINE = { cylinders: 4, idle: 800, redline: 4800, recorded: true 
 const SHIFT_HYSTERESIS = 0.02;
 // How long the note dips while the clutch is out.
 const SHIFT_SECONDS = 0.28;
+// The V8 stays in its power band after an upshift. The dash uses the
+// same ratios even when Web Audio is unavailable or the harness is driving.
+export function transmission(ratio, gear, v8) {
+  while (gear < GEARS.length - 1 && ratio > GEARS[gear + 1] + SHIFT_HYSTERESIS) gear++;
+  while (gear > 0 && ratio < GEARS[gear] - SHIFT_HYSTERESIS) gear--;
+  const low = GEARS[gear], high = GEARS[gear + 1] ?? 1;
+  const through = v8 ? ratio / high : (ratio - low) / (high - low);
+  return { gear, through: Math.min(1, Math.max(0, through)) };
+}
+
 // Long enough not to click, short enough that nobody hears the handover if the
 // recordings arrive after the race has started.
 const VOICE_CROSSFADE = 0.12;
@@ -116,18 +126,12 @@ export class EngineSound {
   // Hysteresis is applied against the *current* gear so a steady speed on a
   // shift point stays put rather than oscillating.
   #updateGear(speedRatio, now) {
-    let gear = this.gear;
-    const bias = SHIFT_HYSTERESIS;
-    while (gear < GEARS.length - 1 && speedRatio > GEARS[gear + 1] + bias) gear += 1;
-    while (gear > 0 && speedRatio < GEARS[gear] - bias) gear -= 1;
+    const { gear, through } = transmission(speedRatio, this.gear, this.engine.cylinders === 8);
     if (gear !== this.gear) {
       this.gear = gear;
       this.shiftUntil = now + SHIFT_SECONDS;
     }
-    const low = GEARS[gear];
-    const high = gear < GEARS.length - 1 ? GEARS[gear + 1] : 1;
-    const through = high > low ? (speedRatio - low) / (high - low) : 0;
-    return Math.min(1, Math.max(0, through));
+    return through;
   }
 
   // speedRatio 0..1; throttle -1..1; grade is ∂h/∂s along the heading, positive
@@ -143,7 +147,7 @@ export class EngineSound {
 
     // The dip while the clutch is out. Revs fall away and pick the new gear up.
     const shifting = now < this.shiftUntil;
-    if (shifting) rpm *= 0.62;
+    if (shifting) rpm *= this.engine.cylinders === 8 ? 0.88 : 0.62;
     this.rpm = rpm;
 
     // Load: what she is being asked to do, not how fast she is going. Throttle

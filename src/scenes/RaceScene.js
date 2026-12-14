@@ -1,3 +1,4 @@
+import { tyreWalls } from '../manfeild.js';
 import { buildOtakiCattle } from '../otakiCattle.js';
 import { otakiBridgeBarriers } from '../otakiBridge.js';
 import { fenceBarriers } from '../fenceBarriers.js';
@@ -70,6 +71,7 @@ export class RaceScene extends Phaser.Scene {
     this.barriers = this.def.theme === 'remutaka'
       ? [...remutakaBarriers(this.track), ...remutakaBankBarriers(this.track)]
       : [];
+    if (this.def.theme === 'manfield') this.barriers = tyreWalls(this.track);
     if (this.def.theme === 'eastbourne') this.placeSeawall();
     // Buildings are solid. Their footprints come from src/structures.js rather
     // than from the render themes, so what you can see and what you can hit are
@@ -297,7 +299,7 @@ export class RaceScene extends Phaser.Scene {
     const recoverKey = (event) => { if (!event.repeat) this.recover(); };
     this.input.keyboard.on('keydown-R', recoverKey);
     this.events.once('shutdown', () => this.input.keyboard.off('keydown-R', recoverKey));
-    this.recoverButton.setVisible(!this.touch);
+    this.recoverButton.setVisible(!this.touch && !this.rivals);
     this.onResize();
   }
 
@@ -338,7 +340,7 @@ export class RaceScene extends Phaser.Scene {
       || (this.stuckSince !== null && time - this.stuckSince > 1000)
       || (!connector && Math.abs(headingError) > 1.8)
       || missed;
-    if (this.touch) this.recoverButton.setVisible(needsRecovery && time >= this.nextRecoveryAt);
+    if (this.touch || this.rivals) this.recoverButton.setVisible(needsRecovery && time >= this.nextRecoveryAt);
     const action = this.touch ? 'TAP RESET' : 'PRESS R TO RECOVER';
     const missedMessage = this.touch ? `${missedHint}\nTAP RESET` : `${missedHint} · ${action}`;
     const reverseHint = this.touch ? 'HOLD BRAKE TO REVERSE' : 'HOLD ↓ / S TO REVERSE';
@@ -458,15 +460,25 @@ export class RaceScene extends Phaser.Scene {
       this.tweens.add({
         targets: intro,
         alpha: 0,
-        delay: 2400,
+        delay: this.rivals ? 1450 : 2400,
         duration: 400,
         onComplete: () => intro.destroy(),
       });
     }
 
+    const lights = this.rivals ? this.add.graphics().setScrollFactor(0).setDepth(1201) : null;
     const steps = ['3', '2', '1', 'GO!'];
     let i = 0;
     const tick = () => {
+      if (lights) {
+        label.setVisible(false);
+        lights.clear().fillStyle(0x10212a, .94).fillRoundedRect(w/2-100*s, h*.38, 200*s, 68*s, 15*s);
+        for (let j = 0; j < 3; j++) {
+          lights.fillStyle(i === 3 ? 0x45ec97 : j <= i ? 0xff4337 : 0x434951)
+            .fillCircle(w/2 + (j-1)*62*s, h*.38 + 34*s, 24*s);
+        }
+        if (i === 3) this.tweens.add({ targets: lights, alpha: 0, delay: 220, duration: 180, onComplete: () => lights.destroy() });
+      }
       label.setText(steps[i]).setScale(0.6);
       this.tweens.add({ targets: label, scale: 1, duration: 200, ease: 'Back.out' });
       if (steps[i] === 'GO!') {
@@ -551,6 +563,7 @@ export class RaceScene extends Phaser.Scene {
     this.touch?.setReversing(this.car.speed < -CAR.maxSpeed * .01);
     if (this.rivals && this.timing) {
       this.rivals.update(dt, this.car);
+      this.hud.updateCircuit();
       this.hud.setPosition(this.rivals.position(), this.rivals.cars.length + 1);
     }
     this.resolveObstacles(beforeMovement);

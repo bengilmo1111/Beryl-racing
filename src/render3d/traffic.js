@@ -18,14 +18,14 @@ import { buildBeryl, updateBeryl } from './beryl.js';
 // rather than being steered along it.
 const NO_INPUT = { steer: 0 };
 
-export function buildTrafficFleet(traffic) {
+export function buildTrafficFleet(traffic, colours = MINOR_COLOURS) {
   const group = new Group();
   const rigs = traffic.cars.map((car, i) => {
     // Colours are handed out in list order rather than picked from the car's
     // speed or direction, so the fleet is the same every run and a screenshot
     // taken today can be compared with one taken next month.
     const rig = buildBeryl({
-      bodyColor: MINOR_COLOURS[i % MINOR_COLOURS.length],
+      bodyColor: colours[i % colours.length],
       identity: false,
     });
     group.add(rig.root);

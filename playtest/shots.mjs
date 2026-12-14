@@ -79,7 +79,7 @@ for (const { course, frames } of jobs) {
     // screenshots of an empty paddock.
     await page.evaluate((n) => {
       for (let i = 0; i < n; i += 1) {
-        window.__h.setInput(window.__h._botInput('waypoint'));
+        window.__h.setInput(window.__h._botInput('waypoint', window.__h._drivingState()));
         window.__h._stepNoRender(1);
       }
     }, frame - done);
@@ -90,7 +90,6 @@ for (const { course, frames } of jobs) {
 
   if (course === 'otaki' || course === 'manfield') {
     const data = await page.evaluate(async course => {
-      const { Vector3 } = await import('/node_modules/three/build/three.module.js');
       const scene = window.__BERYL_GAME__.scene.getScene('Race'), world = scene.world3d;
       let x, z, yaw = 0;
       if (course === 'manfield') {
@@ -99,12 +98,12 @@ for (const { course, frames } of jobs) {
       } else {
         const field = world.scene3d.getObjectByName('otaki-roadside-market-gardens').children[0];
         field.geometry.computeBoundingBox();
-        const centre = field.geometry.boundingBox.getCenter(new Vector3());
+        const centre = field.geometry.boundingBox.getCenter(world.chase.camera.position.clone());
         x = centre.x; z = centre.z;
       }
       const y = scene.terrain.heightAt(x, z);
       const camera = world.chase.camera.clone();
-      const target = new Vector3(x, y + (course === 'manfield' ? 60 : 0), z);
+      const target = camera.position.clone().set(x, y + (course === 'manfield' ? 60 : 0), z);
       camera.position.set(x + Math.cos(yaw) * 550 - Math.sin(yaw) * 500, y + 450,
         z - Math.sin(yaw) * 550 - Math.cos(yaw) * 500);
       camera.lookAt(target);
@@ -115,16 +114,18 @@ for (const { course, frames } of jobs) {
   }
 
   if (process.env.BERYL_ART_VIEWS === '1') {
+    const model = await page.evaluate(() =>
+      window.__BERYL_GAME__.scene.getScene('Race').world3d.beryl.chassis.userData.coachwork);
+    if (model !== 'Blender') throw new Error('Art review requires the Blender car');
     if (course === 'eastbourne-dash') {
       for (const kind of ['shops', 'villa', 'shelter', 'pavilion', 'rsa']) {
         const data = await page.evaluate(async kind => {
-          const { Vector3 } = await import('/node_modules/three/build/three.module.js');
           const scene = window.__BERYL_GAME__.scene.getScene('Race');
           const s = scene.structures.find(s => s.kind === kind);
           const world = scene.world3d;
           const camera = world.chase.camera.clone();
-          const front = new Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
-          const target = new Vector3(s.x, scene.terrain.heightAt(s.x, s.z) + 120, s.z);
+          const front = camera.position.clone().set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
+          const target = camera.position.clone().set(s.x, scene.terrain.heightAt(s.x, s.z) + 120, s.z);
           camera.position.copy(target).addScaledVector(front, 1700);
           camera.position.x += Math.cos(s.yaw) * 700;
           camera.position.z -= Math.sin(s.yaw) * 700;
@@ -136,15 +137,14 @@ for (const { course, frames } of jobs) {
         await writeFile(`${OUT}/eastbourne-${kind}.png`, Buffer.from(data.split(',')[1], 'base64'));
       }
     }
-    for (const [name, eye] of [['front', [0, 59, -330]], ['front-quarter', [240, 150, -330]], ['rear-quarter', [-240, 145, 330]], ['side', [390, 100, 0]]]) {
+    for (const [name, eye] of [['front', [0, 59, -330]], ['front-quarter', [240, 150, -330]], ['rear-quarter', [-240, 145, 330]], ['side', [390, 100, 0]], ['rear', [0, 75, 330]]]) {
       const data = await page.evaluate(async (eye) => {
-        const { Vector3 } = await import('/node_modules/three/build/three.module.js');
         const world = window.__BERYL_GAME__.scene.getScene('Race').world3d;
         const camera = world.chase.camera.clone();
         camera.fov = 45;
         camera.updateProjectionMatrix();
-        camera.position.copy(world.beryl.root.localToWorld(new Vector3(...eye)));
-        camera.lookAt(world.beryl.root.localToWorld(new Vector3(0, 48, 0)));
+        camera.position.copy(world.beryl.root.localToWorld(camera.position.clone().set(...eye)));
+        camera.lookAt(world.beryl.root.localToWorld(camera.position.clone().set(0, 48, 0)));
         world.renderer.render(world.scene3d, camera);
         return world.renderer.domElement.toDataURL('image/png');
       }, eye);
